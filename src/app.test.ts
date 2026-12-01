@@ -119,6 +119,34 @@ describe('app', () => {
         assert.equal(response.headers.get('x-powered-by'), null);
     });
 
+    describe('compression', () => {
+        const LARGE_LIST_SIZE = 200;
+
+        beforeEach(() => {
+            stockListRepository.entries = Array.from({ length: LARGE_LIST_SIZE }, (_, index) => `${1000 + index} 測試股票${index}`);
+            stockListRepository.listDate = '2026-11-25';
+        });
+
+        it('compresses a JSON answer for a client that accepts gzip, which phones on mobile data rely on', async () => {
+            const response = await fetch(`${baseUrl}/v1/stocks`, { headers: { 'Accept-Encoding': 'gzip' } });
+
+            assert.equal(response.status, 200);
+            assert.equal(response.headers.get('content-encoding'), 'gzip');
+            assert.match(response.headers.get('vary') ?? '', /accept-encoding/i);
+            const body = await response.json() as { data: { list: unknown[] } };
+            assert.equal(body.data.list.length, LARGE_LIST_SIZE);
+        });
+
+        it('leaves the answer as it is for a client that does not accept compression', async () => {
+            const response = await fetch(`${baseUrl}/v1/stocks`, { headers: { 'Accept-Encoding': 'identity' } });
+
+            assert.equal(response.status, 200);
+            assert.equal(response.headers.get('content-encoding'), null);
+            const body = await response.json() as { data: { list: unknown[] } };
+            assert.equal(body.data.list.length, LARGE_LIST_SIZE);
+        });
+    });
+
     describe('GET /v1/health', () => {
         it('answers up when MongoDB and Redis answer', async () => {
             const response = await fetch(`${baseUrl}/v1/health`);
